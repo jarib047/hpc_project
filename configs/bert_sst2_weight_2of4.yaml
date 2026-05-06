@@ -1,0 +1,5 @@
+inherits: configs/base.yaml
+method: weight_2of4
+weight_score: magnitude
+target_layers: mlp
+output_dir: outputs/bert_sst2_weight_2of4

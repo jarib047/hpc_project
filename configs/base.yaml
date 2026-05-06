@@ -1,0 +1,17 @@
+model: bert-base-uncased
+task: sst2
+method: dense
+repr_module: efficientred.representation
+repr_score: activation_l1
+weight_score: magnitude
+hybrid_rule: normalized_sum
+target_layers: mlp
+mask_update_freq: none
+epochs: 3
+batch_size: 16
+learning_rate: 2.0e-5
+max_length: 128
+warmup_ratio: 0.06
+seed: 13
+output_dir: outputs/base
+calibration_batches: 16

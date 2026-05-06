@@ -1,0 +1,10 @@
+torch
+transformers
+datasets
+evaluate
+accelerate
+pyyaml
+numpy
+pandas
+tqdm
+pytest

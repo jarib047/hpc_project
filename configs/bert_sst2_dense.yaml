@@ -1,0 +1,3 @@
+inherits: configs/base.yaml
+method: dense
+output_dir: outputs/bert_sst2_dense
