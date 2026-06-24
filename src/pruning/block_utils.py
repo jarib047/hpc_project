@@ -39,9 +39,9 @@ def assert_groupable_2of4(tensor: torch.Tensor, axis: int = -1) -> None:
 def assert_valid_2of4_mask(mask: torch.Tensor, axis: int = -1) -> None:
     """Raise if every 4-value block does not contain exactly two active entries."""
     assert_groupable_2of4(mask, axis=axis)
-    work, _ = move_axis_last(mask.to(torch.int64), axis)
+    work, _ = move_axis_last(mask != 0, axis)
     blocks = work.reshape(*work.shape[:-1], work.shape[-1] // 4, 4)
-    counts = blocks.sum(dim=-1)
+    counts = blocks.to(torch.int64).sum(dim=-1)
     if not torch.all(counts == 2):
         bad = torch.nonzero(counts != 2, as_tuple=False)
         first = bad[0].tolist() if bad.numel() else []
@@ -57,6 +57,24 @@ def topk_2of4_mask(scores: torch.Tensor, axis: int = -1) -> torch.Tensor:
     block_mask = torch.zeros_like(blocks, dtype=torch.bool)
     block_mask.scatter_(-1, top_idx, True)
     mask = block_mask.reshape_as(work)
+    restored = restore_axis(mask, normalized_axis)
+    assert_valid_2of4_mask(restored, axis=axis)
+    return restored
+
+
+def soft_threshold_2of4_mask(scores: torch.Tensor, axis: int = -1) -> torch.Tensor:
+    """Create a sparse continuous mask by subtracting each quartet's 2nd-smallest score.
+
+    For a 4-block ``x``, this returns ``relu(x - kth_smallest(x, 2))``.
+    With distinct scores, the two smallest entries become zero and the two
+    largest remain positive, preserving a 2:4 nonzero pattern.
+    """
+    assert_groupable_2of4(scores, axis=axis)
+    work, normalized_axis = move_axis_last(scores.float(), axis)
+    blocks = work.reshape(*work.shape[:-1], work.shape[-1] // 4, 4)
+    threshold = torch.kthvalue(blocks, k=2, dim=-1, keepdim=True).values
+    soft_blocks = torch.clamp(blocks - threshold, min=0.0)
+    mask = soft_blocks.reshape_as(work)
     restored = restore_axis(mask, normalized_axis)
     assert_valid_2of4_mask(restored, axis=axis)
     return restored

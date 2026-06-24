@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib
+import sys
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
@@ -8,7 +9,7 @@ from typing import Any
 import torch
 from torch import nn
 
-from src.pruning.block_utils import assert_valid_2of4_mask, summarize_mask, topk_2of4_mask
+from src.pruning.block_utils import assert_valid_2of4_mask, soft_threshold_2of4_mask, summarize_mask, topk_2of4_mask
 from src.pruning.hybrid_scores import build_hybrid_scores, expand_repr_scores_to_weight
 from src.pruning.weight_scores import score_weight_blocks
 
@@ -42,13 +43,27 @@ def iter_named_linears(model: nn.Module, target_layers: str = "mlp") -> Iterable
 
 def load_efficientred_scorer(module_name: str) -> Any:
     """Import the external EfficientRED representation scorer module."""
-    try:
-        return importlib.import_module(module_name)
-    except ImportError as exc:
-        raise ImportError(
-            f"Could not import representation scorer module '{module_name}'. "
-            "Set --repr_module to your EfficientRED module path or add it to PYTHONPATH."
-        ) from exc
+    repo_root = Path(__file__).resolve().parents[2]
+    workspace_root = repo_root.parent
+    if str(workspace_root) not in sys.path:
+        sys.path.insert(0, str(workspace_root))
+    candidates = [module_name]
+    if module_name.startswith("efficientred."):
+        candidates.append("EfficientRED." + module_name.split(".", 1)[1])
+    if module_name == "efficientred":
+        candidates.append("EfficientRED")
+    last_exc: ImportError | None = None
+    for candidate in candidates:
+        try:
+            return importlib.import_module(candidate)
+        except ImportError as exc:
+            last_exc = exc
+            continue
+    raise ImportError(
+        f"Could not import representation scorer module '{module_name}'. "
+        "Set --repr_module to your EfficientRED module path or add it to PYTHONPATH. "
+        f"Tried: {', '.join(candidates)}"
+    ) from last_exc
 
 
 def score_hidden_dims_external(
@@ -96,6 +111,38 @@ def build_repr_masks(
     return masks
 
 
+def build_repr_soft_masks(
+    model: nn.Module,
+    dataloader: Any,
+    target_layers: str,
+    repr_module: str,
+    method: str,
+) -> dict[str, torch.Tensor]:
+    masks: dict[str, torch.Tensor] = {}
+    for name, layer in iter_named_linears(model, target_layers):
+        repr_scores = score_hidden_dims_external(model, name, dataloader, repr_module, method)
+        expanded = expand_repr_scores_to_weight(repr_scores, layer.weight.shape).to(layer.weight.device)
+        masks[name] = soft_threshold_2of4_mask(expanded, axis=-1)
+    return masks
+
+
+def build_repr_weight_masks(
+    model: nn.Module,
+    dataloader: Any,
+    target_layers: str,
+    repr_module: str,
+    method: str,
+) -> dict[str, torch.Tensor]:
+    """Build per-weight 2:4 masks from activation saliency times weight magnitude."""
+    masks: dict[str, torch.Tensor] = {}
+    for name, layer in iter_named_linears(model, target_layers):
+        repr_scores = score_hidden_dims_external(model, name, dataloader, repr_module, method)
+        expanded = expand_repr_scores_to_weight(repr_scores, layer.weight.shape).to(layer.weight.device)
+        scores = layer.weight.detach().abs() * expanded
+        masks[name] = topk_2of4_mask(scores, axis=-1).to(layer.weight.device)
+    return masks
+
+
 def build_hybrid_masks(
     model: nn.Module,
     dataloader: Any,
@@ -114,13 +161,13 @@ def build_hybrid_masks(
     return masks
 
 
-def validate_and_save_masks(masks: dict[str, torch.Tensor], output_dir: str | Path) -> list[dict[str, object]]:
+def validate_and_save_masks(masks: dict[str, torch.Tensor], output_dir: str | Path, axis: int = -1) -> list[dict[str, object]]:
     path = Path(output_dir)
     path.mkdir(parents=True, exist_ok=True)
     clean: dict[str, torch.Tensor] = {}
     rows: list[dict[str, object]] = []
     for name, mask in masks.items():
-        assert_valid_2of4_mask(mask, axis=-1)
+        assert_valid_2of4_mask(mask, axis=axis)
         clean[name] = mask.detach().cpu()
         summary = summarize_mask(name, mask)
         rows.append(

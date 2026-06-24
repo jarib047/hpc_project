@@ -1,6 +1,6 @@
 inherits: configs/base.yaml
 method: repr_2of4
 repr_module: efficientred.representation
-repr_score: displacement_l1
+repr_score: activation_l1
 target_layers: mlp
 output_dir: outputs/bert_sst2_repr_2of4

@@ -1,7 +1,7 @@
 inherits: configs/base.yaml
 method: hybrid_2of4
 repr_module: efficientred.representation
-repr_score: displacement_l1
+repr_score: activation_l1
 weight_score: magnitude
 hybrid_rule: normalized_sum
 target_layers: mlp

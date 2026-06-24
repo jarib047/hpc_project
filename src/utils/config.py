@@ -24,7 +24,24 @@ def add_common_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--config", type=str, default=None)
     parser.add_argument("--model", type=str, default=None)
     parser.add_argument("--task", type=str, default=None)
-    parser.add_argument("--method", choices=["dense", "weight_2of4", "repr_2of4", "hybrid_2of4"], default=None)
+    parser.add_argument(
+        "--method",
+        choices=[
+            "dense",
+            "efficientred",
+            "weight_2of4",
+            "weight_2of4_relu2",
+            "repr_2of4",
+            "repr_soft_2of4",
+            "repr_weight_2of4",
+            "repr_drift_2of4",
+            "repr_drift_weight_2of4",
+            "hybrid_2of4",
+            "ffn_output_2of4",
+            "ffn_output_weight_2of4",
+        ],
+        default=None,
+    )
     parser.add_argument("--repr_module", type=str, default=None)
     parser.add_argument("--repr_score", type=str, default=None)
     parser.add_argument("--weight_score", type=str, default=None)
@@ -39,6 +56,8 @@ def add_common_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--output_dir", type=str, default=None)
     parser.add_argument("--calibration_batches", type=int, default=None)
+    parser.add_argument("--split_scheme", choices=["glue", "efficientred"], default=None)
+    parser.add_argument("--drift_warmup_epochs", type=int, default=None)
 
 
 def merge_args(defaults: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
